@@ -150,4 +150,156 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 show();
 </script>
 </body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue Tracker</title>
+<style>
+:root{--bg:#0f1513;--card:#17201d;--line:#2a3833;--text:#e6eeea;--mute:#8fa39b;--acc:#5fd0a5;--bad:#ff8a80}
+@media (prefers-color-scheme:light){:root{--bg:#f3f7f5;--card:#fff;--line:#cddbd5;--text:#14201b;--mute:#5a6e66;--acc:#1f7a57;--bad:#b3261e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+h1{font:600 24px Georgia,serif;margin:0}
+main{max-width:980px;margin:0 auto;padding:24px 16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mute);padding:10px 14px;font:inherit;cursor:pointer}
+nav button.on{color:var(--text);border-color:var(--acc)}
+input,select,textarea,button{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+textarea{width:100%;min-height:70px;resize:vertical}
+button{cursor:pointer}button.p{background:var(--acc);color:#04120c;border-color:var(--acc);font-weight:600}
+button.link{border:0;background:none;color:var(--acc);padding:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1;min-width:160px}
+.meta{color:var(--mute);font-size:13px}.voided{opacity:.5}.voided .t{text-decoration:line-through}
+.err{color:var(--bad);min-height:22px}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px}
+summary{cursor:pointer}pre{white-space:pre-wrap;font:inherit;margin:10px 0 0}
+#login{max-width:340px;margin:12vh auto}#login input{width:100%;margin-bottom:10px}
+.clean{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.col{display:flex;flex-direction:column;gap:6px}button:disabled{opacity:.7;cursor:default}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main>
+ <section id="login" class="hide">
+  <h1>Issue Tracker</h1><p class="meta">Sign in with your team account.</p>
+  <input id="u" placeholder="Name" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button class="p" id="go">Sign in</button>
+  <p class="err" id="lerr"></p>
+ </section>
+ <section id="app" class="hide">
+  <header><h1>Issue Tracker</h1><span class="meta"><span id="who"></span> <button id="cv"></button> <button class="link" id="out">Sign out</button></span></header>
+  <nav><button data-t="issues" class="on">Issues</button><button data-t="log">Changelog</button></nav>
+  <p class="err" id="err"></p>
+  <div id="issues">
+   <div class="card editor"><div class="row">
+    <input id="ni" class="grow" placeholder="New issue name" maxlength="200">
+    <select id="ns"><option>Open</option><option>In-Progress</option><option>Closed</option></select></div>
+    <textarea id="nn" placeholder="Notes (optional)"></textarea>
+    <button class="p" id="addI">Add issue</button></div>
+   <div class="row" style="margin-bottom:12px"><select id="f"><option value="">All statuses</option><option>Open</option><option>In-Progress</option><option>Closed</option></select>
+    <label class="meta"><input type="checkbox" id="sv"> Show voided</label></div>
+   <div id="il"></div>
+  </div>
+  <div id="log" class="hide">
+   <div class="card editor"><input id="nt" style="width:100%;margin-bottom:8px" placeholder="Title, e.g. Changed this function in this script" maxlength="200">
+    <textarea id="nd" placeholder="Full changelog"></textarea><button class="p" id="addL">Post entry</button></div>
+   <label class="meta"><input type="checkbox" id="sv2"> Show voided</label>
+   <div id="ll" style="margin-top:10px"></div>
+  </div>
+ </section>
+</main>
+<script>
+const API='https://script.google.com/macros/s/AKfycbxpfzQ8ZIYQKPHGwMdKfba30jCJ1EN8FMnt5lxeVp402iFpWu9_8JZvq5DgX3GG4Eb2/exec';
+let S=null,D={issues:[],log:[],comments:[]},CLEAN=localStorage.getItem('clean')==='1';
+try{S=JSON.parse(localStorage.getItem('s'))}catch(e){}
+const $=s=>document.querySelector(s);
+const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x.startsWith('on')||x==='value')e[x]=v;else if(x==='class')e.className=v;else if(v!==false)e.setAttribute(x,v===true?'':v)}k.flat().forEach(c=>e.append(c));return e};
+const fmt=i=>new Date(i).toLocaleString();
+const err=m=>{$('#err').textContent=m||''};
+
+async function api(action,p={}){
+ const r=await fetch(API,{method:'POST',body:JSON.stringify({action,token:S&&S.token,...p})});
+ const j=await r.json();
+ if(j.error){if(j.error==='SESSION'){signOut();$('#lerr').textContent='Session expired. Sign in again.'}throw new Error(j.error)}
+ return j;
+}
+async function run(fn){err('');try{await fn();await load()}catch(e){err(e.message)}}
+function signOut(){S=null;localStorage.removeItem('s');show()}
+function show(){
+ $('#login').classList.toggle('hide',!!S);$('#app').classList.toggle('hide',!S);
+ if(!S)return;
+ $('#who').textContent=S.name+' ('+S.role+')';
+ applyMode();
+ load();
+}
+function applyMode(){
+ document.querySelectorAll('.editor').forEach(e=>e.classList.toggle('hide',S.role!=='editor'||CLEAN));
+ $('#cv').textContent=CLEAN?'Edit view':'Clean view';
+}
+async function load(){try{D=await api('list');render()}catch(e){err(e.message)}}
+
+function comments(i,ed){
+ const box=h('div',{style:'margin:10px 0'},...D.comments.filter(c=>c.issue_id===i.id).map(c=>
+  h('div',{style:'border-left:2px solid var(--line);padding-left:10px;margin-bottom:6px'},
+   h('span',{class:'meta'},c.author+', '+fmt(c.timestamp)),h('div',{style:'white-space:pre-wrap'},c.text))));
+ if(ed){const inp=h('input',{class:'grow',placeholder:'Add a comment',maxlength:2000});
+  box.append(h('div',{class:'row'},inp,h('button',{onclick:()=>run(()=>api('addComment',{issue_id:i.id,text:inp.value}))},'Comment')))}
+ return box;
+}
+function issueRow(i){
+ const ed=S.role==='editor'&&!i.voided,mine=i.created_by===S.name;
+ const name=h('input',{class:'grow t',value:i.issue,disabled:!(ed&&mine),maxlength:200});
+ const st=h('select',{disabled:!ed},...['Open','In-Progress','Closed'].map(s=>h('option',{},s)));st.value=i.status;
+ const nt=h('textarea',{value:i.notes,disabled:!(ed&&mine),placeholder:'Notes'});
+ const btns=[];
+ if(ed)btns.push(h('button',{class:'p',onclick:()=>run(()=>api('updateIssue',{id:i.id,issue:name.value,status:st.value,notes:nt.value}))},'Save'));
+ if(ed&&mine)btns.push(h('button',{onclick:()=>confirm('Void this issue? It stays in the sheet but is marked void.')&&run(()=>api('voidIssue',{id:i.id}))},'Void'));
+ return h('div',{class:'card'+(i.voided?' voided':'')},h('div',{class:'row'},name,st),nt,comments(i,ed),
+  h('div',{class:'row'},h('span',{class:'meta grow'},'Created by '+i.created_by+' on '+fmt(i.created_at)+(i.voided?'. Voided by '+i.voided_by+' on '+fmt(i.voided_at):'')),...btns));
+}
+function cleanRow(i){
+ const ed=S.role==='editor'&&!i.voided;
+ const b=(label,val)=>h('button',{class:i.status===val?'p':'',disabled:!ed||i.status===val,onclick:()=>run(()=>api('updateIssue',{id:i.id,issue:i.issue,status:val,notes:i.notes}))},label);
+ return h('div',{class:'card clean'+(i.voided?' voided':'')},
+  h('div',{class:'grow'},h('strong',{class:'t'},i.issue),i.notes?h('div',{style:'white-space:pre-wrap'},i.notes):'',
+   h('div',{class:'meta'},i.created_by+', '+fmt(i.created_at)+(i.voided?' (voided)':'')),comments(i,false)),
+  h('div',{class:'col'},b('Open','Open'),b('In-Progress','In-Progress'),b('Closed','Closed')));
+}
+function render(){
+ const f=$('#f').value,sv=$('#sv').checked,sv2=$('#sv2').checked;
+ const is=D.issues.filter(i=>(!f||i.status===f)&&(sv||!i.voided));
+ $('#il').replaceChildren(...(is.length?is.map(CLEAN?cleanRow:issueRow):[h('p',{class:'meta'},'No issues match. Add one above.')]));
+ const ls=D.log.filter(l=>sv2||!l.voided);
+ $('#ll').replaceChildren(...(ls.length?ls.map(l=>h('details',{class:l.voided?'voided':''},
+  h('summary',{},h('strong',{class:'t'},l.title),h('span',{class:'meta'},' '+l.author+', '+fmt(l.timestamp)+(l.voided?' (voided)':''))),
+  h('pre',{},l.details||'(no details)'),
+  S.role==='editor'&&!l.voided&&l.author===S.name?h('button',{style:'margin-top:10px',onclick:()=>confirm('Void this entry?')&&run(()=>api('voidLog',{id:l.id}))},'Void'):''))
+  :[h('p',{class:'meta'},'No changelog entries yet.')]));
+}
+
+$('#go').onclick=async()=>{
+ $('#lerr').textContent='';$('#go').disabled=true;
+ try{S=await api('login',{name:$('#u').value,password:$('#pw').value});localStorage.setItem('s',JSON.stringify(S));$('#pw').value='';show()}
+ catch(e){$('#lerr').textContent=e.message}
+ $('#go').disabled=false;
+};
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+$('#out').onclick=signOut;
+$('#cv').onclick=()=>{CLEAN=!CLEAN;localStorage.setItem('clean',CLEAN?'1':'0');applyMode();render()};
+$('#addI').onclick=()=>run(async()=>{await api('addIssue',{issue:$('#ni').value,status:$('#ns').value,notes:$('#nn').value});$('#ni').value=$('#nn').value=''});
+$('#addL').onclick=()=>run(async()=>{await api('addLog',{title:$('#nt').value,details:$('#nd').value});$('#nt').value=$('#nd').value=''});
+['#f','#sv','#sv2'].forEach(s=>$(s).onchange=render);
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ $('#issues').classList.toggle('hide',b.dataset.t!=='issues');$('#log').classList.toggle('hide',b.dataset.t!=='log');
+});
+show();
+</script>
+</body>
 </html>
