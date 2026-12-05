@@ -117,7 +117,7 @@ function cleanRow(i){
  return h('div',{class:'card clean'+(i.voided?' voided':'')},
   h('div',{class:'grow'},h('strong',{class:'t'},i.issue),i.notes?h('div',{style:'white-space:pre-wrap'},i.notes):'',
    h('div',{class:'meta'},i.created_by+', '+fmt(i.created_at)+(i.voided?' (voided)':'')),comments(i,false)),
-  h('div',{class:'col'},b('Open','Open'),b('In-Progress','In-Progress'),b('Close','Closed')));
+  h('div',{class:'col'},b('Open','Open'),b('In-Progress','In-Progress'),b('Closed','Closed')));
 }
 function render(){
  const f=$('#f').value,sv=$('#sv').checked,sv2=$('#sv2').checked;
