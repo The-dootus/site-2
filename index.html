@@ -27,6 +27,7 @@ button.link{border:0;background:none;color:var(--acc);padding:0}
 details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px}
 summary{cursor:pointer}pre{white-space:pre-wrap;font:inherit;margin:10px 0 0}
 #login{max-width:340px;margin:12vh auto}#login input{width:100%;margin-bottom:10px}
+.clean{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.col{display:flex;flex-direction:column;gap:6px}button:disabled{opacity:.7;cursor:default}
 .hide{display:none!important}
 </style>
 </head>
@@ -40,7 +41,7 @@ summary{cursor:pointer}pre{white-space:pre-wrap;font:inherit;margin:10px 0 0}
   <p class="err" id="lerr"></p>
  </section>
  <section id="app" class="hide">
-  <header><h1>Issue Tracker</h1><span class="meta"><span id="who"></span> <button class="link" id="out">Sign out</button></span></header>
+  <header><h1>Issue Tracker</h1><span class="meta"><span id="who"></span> <button id="cv"></button> <button class="link" id="out">Sign out</button></span></header>
   <nav><button data-t="issues" class="on">Issues</button><button data-t="log">Changelog</button></nav>
   <p class="err" id="err"></p>
   <div id="issues">
@@ -63,7 +64,7 @@ summary{cursor:pointer}pre{white-space:pre-wrap;font:inherit;margin:10px 0 0}
 </main>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxpfzQ8ZIYQKPHGwMdKfba30jCJ1EN8FMnt5lxeVp402iFpWu9_8JZvq5DgX3GG4Eb2/exec';
-let S=null,D={issues:[],log:[]};
+let S=null,D={issues:[],log:[]},CLEAN=localStorage.getItem('clean')==='1';
 try{S=JSON.parse(localStorage.getItem('s'))}catch(e){}
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x.startsWith('on')||x==='value')e[x]=v;else if(x==='class')e.className=v;else if(v!==false)e.setAttribute(x,v===true?'':v)}k.flat().forEach(c=>e.append(c));return e};
@@ -82,8 +83,12 @@ function show(){
  $('#login').classList.toggle('hide',!!S);$('#app').classList.toggle('hide',!S);
  if(!S)return;
  $('#who').textContent=S.name+' ('+S.role+')';
- document.querySelectorAll('.editor').forEach(e=>e.classList.toggle('hide',S.role!=='editor'));
+ applyMode();
  load();
+}
+function applyMode(){
+ document.querySelectorAll('.editor').forEach(e=>e.classList.toggle('hide',S.role!=='editor'||CLEAN));
+ $('#cv').textContent=CLEAN?'Edit view':'Clean view';
 }
 async function load(){try{D=await api('list');render()}catch(e){err(e.message)}}
 
@@ -98,10 +103,18 @@ function issueRow(i){
  return h('div',{class:'card'+(i.voided?' voided':'')},h('div',{class:'row'},name,st),nt,
   h('div',{class:'row'},h('span',{class:'meta grow'},'Created by '+i.created_by+' on '+fmt(i.created_at)+(i.voided?'. Voided by '+i.voided_by+' on '+fmt(i.voided_at):'')),...btns));
 }
+function cleanRow(i){
+ const ed=S.role==='editor'&&!i.voided;
+ const b=(label,val)=>h('button',{class:i.status===val?'p':'',disabled:!ed||i.status===val,onclick:()=>run(()=>api('updateIssue',{id:i.id,issue:i.issue,status:val,notes:i.notes}))},label);
+ return h('div',{class:'card clean'+(i.voided?' voided':'')},
+  h('div',{class:'grow'},h('strong',{class:'t'},i.issue),i.notes?h('div',{style:'white-space:pre-wrap'},i.notes):'',
+   h('div',{class:'meta'},i.created_by+', '+fmt(i.created_at)+(i.voided?' (voided)':''))),
+  h('div',{class:'col'},b('Open','Open'),b('In-Progress','In-Progress'),b('Close','Closed')));
+}
 function render(){
  const f=$('#f').value,sv=$('#sv').checked,sv2=$('#sv2').checked;
  const is=D.issues.filter(i=>(!f||i.status===f)&&(sv||!i.voided));
- $('#il').replaceChildren(...(is.length?is.map(issueRow):[h('p',{class:'meta'},'No issues match. Add one above.')]));
+ $('#il').replaceChildren(...(is.length?is.map(CLEAN?cleanRow:issueRow):[h('p',{class:'meta'},'No issues match. Add one above.')]));
  const ls=D.log.filter(l=>sv2||!l.voided);
  $('#ll').replaceChildren(...(ls.length?ls.map(l=>h('details',{class:l.voided?'voided':''},
   h('summary',{},h('strong',{class:'t'},l.title),h('span',{class:'meta'},' '+l.author+', '+fmt(l.timestamp)+(l.voided?' (voided)':''))),
@@ -118,6 +131,7 @@ $('#go').onclick=async()=>{
 };
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
 $('#out').onclick=signOut;
+$('#cv').onclick=()=>{CLEAN=!CLEAN;localStorage.setItem('clean',CLEAN?'1':'0');applyMode();render()};
 $('#addI').onclick=()=>run(async()=>{await api('addIssue',{issue:$('#ni').value,status:$('#ns').value,notes:$('#nn').value});$('#ni').value=$('#nn').value=''});
 $('#addL').onclick=()=>run(async()=>{await api('addLog',{title:$('#nt').value,details:$('#nd').value});$('#nt').value=$('#nd').value=''});
 ['#f','#sv','#sv2'].forEach(s=>$(s).onchange=render);
