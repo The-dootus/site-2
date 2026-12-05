@@ -64,7 +64,7 @@ summary{cursor:pointer}pre{white-space:pre-wrap;font:inherit;margin:10px 0 0}
 </main>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxpfzQ8ZIYQKPHGwMdKfba30jCJ1EN8FMnt5lxeVp402iFpWu9_8JZvq5DgX3GG4Eb2/exec';
-let S=null,D={issues:[],log:[]},CLEAN=localStorage.getItem('clean')==='1';
+let S=null,D={issues:[],log:[],comments:[]},CLEAN=localStorage.getItem('clean')==='1';
 try{S=JSON.parse(localStorage.getItem('s'))}catch(e){}
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x.startsWith('on')||x==='value')e[x]=v;else if(x==='class')e.className=v;else if(v!==false)e.setAttribute(x,v===true?'':v)}k.flat().forEach(c=>e.append(c));return e};
@@ -92,15 +92,23 @@ function applyMode(){
 }
 async function load(){try{D=await api('list');render()}catch(e){err(e.message)}}
 
+function comments(i,ed){
+ const box=h('div',{style:'margin:10px 0'},...D.comments.filter(c=>c.issue_id===i.id).map(c=>
+  h('div',{style:'border-left:2px solid var(--line);padding-left:10px;margin-bottom:6px'},
+   h('span',{class:'meta'},c.author+', '+fmt(c.timestamp)),h('div',{style:'white-space:pre-wrap'},c.text))));
+ if(ed){const inp=h('input',{class:'grow',placeholder:'Add a comment',maxlength:2000});
+  box.append(h('div',{class:'row'},inp,h('button',{onclick:()=>run(()=>api('addComment',{issue_id:i.id,text:inp.value}))},'Comment')))}
+ return box;
+}
 function issueRow(i){
  const ed=S.role==='editor'&&!i.voided,mine=i.created_by===S.name;
- const name=h('input',{class:'grow t',value:i.issue,disabled:!ed,maxlength:200});
+ const name=h('input',{class:'grow t',value:i.issue,disabled:!(ed&&mine),maxlength:200});
  const st=h('select',{disabled:!ed},...['Open','In-Progress','Closed'].map(s=>h('option',{},s)));st.value=i.status;
- const nt=h('textarea',{value:i.notes,disabled:!ed,placeholder:'Notes'});
+ const nt=h('textarea',{value:i.notes,disabled:!(ed&&mine),placeholder:'Notes'});
  const btns=[];
  if(ed)btns.push(h('button',{class:'p',onclick:()=>run(()=>api('updateIssue',{id:i.id,issue:name.value,status:st.value,notes:nt.value}))},'Save'));
  if(ed&&mine)btns.push(h('button',{onclick:()=>confirm('Void this issue? It stays in the sheet but is marked void.')&&run(()=>api('voidIssue',{id:i.id}))},'Void'));
- return h('div',{class:'card'+(i.voided?' voided':'')},h('div',{class:'row'},name,st),nt,
+ return h('div',{class:'card'+(i.voided?' voided':'')},h('div',{class:'row'},name,st),nt,comments(i,ed),
   h('div',{class:'row'},h('span',{class:'meta grow'},'Created by '+i.created_by+' on '+fmt(i.created_at)+(i.voided?'. Voided by '+i.voided_by+' on '+fmt(i.voided_at):'')),...btns));
 }
 function cleanRow(i){
@@ -108,7 +116,7 @@ function cleanRow(i){
  const b=(label,val)=>h('button',{class:i.status===val?'p':'',disabled:!ed||i.status===val,onclick:()=>run(()=>api('updateIssue',{id:i.id,issue:i.issue,status:val,notes:i.notes}))},label);
  return h('div',{class:'card clean'+(i.voided?' voided':'')},
   h('div',{class:'grow'},h('strong',{class:'t'},i.issue),i.notes?h('div',{style:'white-space:pre-wrap'},i.notes):'',
-   h('div',{class:'meta'},i.created_by+', '+fmt(i.created_at)+(i.voided?' (voided)':''))),
+   h('div',{class:'meta'},i.created_by+', '+fmt(i.created_at)+(i.voided?' (voided)':'')),comments(i,false)),
   h('div',{class:'col'},b('Open','Open'),b('In-Progress','In-Progress'),b('Close','Closed')));
 }
 function render(){
